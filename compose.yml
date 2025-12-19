@@ -1,0 +1,75 @@
+services:
+  poll:
+    build: ./poll
+    ports:
+      - "5000:80"
+    environment:
+      REDIS_HOST: redis
+    networks:
+      - poll-tier
+    depends_on:
+      - redis
+    restart: always
+
+  redis:
+    image: redis:alpine
+    expose:
+      - "6379"
+    networks:
+      - poll-tier
+      - back-tier
+    restart: always
+
+  worker:
+    build: ./worker
+    environment:
+      REDIS_HOST: redis
+      POSTGRES_HOST: db
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - back-tier
+    depends_on:
+      - redis
+      - db
+    restart: always
+
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - back-tier
+      - result-tier
+    restart: always
+
+  result:
+    build: ./result
+    ports:
+      - "5001:80"
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    networks:
+      - result-tier
+    depends_on:
+      - db
+    restart: always
+
+networks:
+  poll-tier:
+  back-tier:
+  result-tier:
+
+volumes:
+  db-data:
